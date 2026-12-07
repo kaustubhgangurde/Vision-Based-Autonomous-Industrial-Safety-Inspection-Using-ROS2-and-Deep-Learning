@@ -1,0 +1,25 @@
+waypoints:
+  - name: East assembly checkpoint
+    x: 1.4
+    y: 0.2
+    yaw: 0.0
+  - name: North storage checkpoint
+    x: 1.4
+    y: 4.5
+    yaw: 1.57
+  - name: West chemical-area checkpoint
+    x: -4.0
+    y: 4.2
+    yaw: 3.14
+  - name: South equipment checkpoint
+    x: -4.0
+    y: -3.0
+    yaw: -1.57
+  - name: East return corridor checkpoint
+    x: 4.2
+    y: -4.0
+    yaw: 0.0
+  - name: Home dock
+    x: 0.0
+    y: 0.0
+    yaw: 3.14

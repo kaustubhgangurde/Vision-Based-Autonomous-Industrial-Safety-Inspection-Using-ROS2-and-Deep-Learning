@@ -8,7 +8,7 @@ from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
 from geometry_msgs.msg import PoseStamped
 from nav_msgs.msg import OccupancyGrid, Odometry, Path
 from rclpy.node import Node
-from sensor_msgs.msg import BatteryState, Image, LaserScan
+from sensor_msgs.msg import BatteryState, Image, Imu, LaserScan
 from std_msgs.msg import String
 
 from .geometry import sector_minimum
@@ -28,6 +28,7 @@ class InspectionSystemMonitor(Node):
         self.last_scan_time = None
         self.last_rgb_time = None
         self.last_depth_time = None
+        self.last_imu_time = None
         self.last_xy = None
         self.distance_m = 0.0
         self.last_distance_m = 0.0
@@ -36,11 +37,12 @@ class InspectionSystemMonitor(Node):
         self.path = Path()
         self.path.header.frame_id = 'odom'
 
-        self.create_subscription(Odometry, '/odom', self._on_odom, 10)
+        self.create_subscription(Odometry, '/odometry/filtered', self._on_odom, 10)
         self.create_subscription(LaserScan, '/scan', self._on_scan, 10)
         self.create_subscription(OccupancyGrid, '/map', self._on_map, 1)
         self.create_subscription(Image, '/camera/image', self._on_rgb, 5)
         self.create_subscription(Image, '/camera/depth_image', self._on_depth, 5)
+        self.create_subscription(Imu, '/imu/data', self._on_imu, 10)
         self.telemetry_pub = self.create_publisher(String, '/inspection/telemetry', 10)
         self.battery_pub = self.create_publisher(BatteryState, '/inspection/battery', 10)
         self.path_pub = self.create_publisher(Path, '/inspection/path', 1)
@@ -82,6 +84,9 @@ class InspectionSystemMonitor(Node):
 
     def _on_depth(self, _msg):
         self.last_depth_time = self.get_clock().now()
+
+    def _on_imu(self, _msg):
+        self.last_imu_time = self.get_clock().now()
 
     def _fresh(self, stamp, timeout):
         if stamp is None:
@@ -127,7 +132,8 @@ class InspectionSystemMonitor(Node):
 
         timeout = float(self.get_parameter('sensor_timeout_sec').value)
         health = {
-            'odom_fresh': self._fresh(self.last_odom_time, timeout),
+            'fused_odometry_fresh': self._fresh(self.last_odom_time, timeout),
+            'imu_fresh': self._fresh(self.last_imu_time, timeout),
             'lidar_fresh': self._fresh(self.last_scan_time, timeout),
             'rgb_fresh': self._fresh(self.last_rgb_time, timeout),
             'depth_fresh': self._fresh(self.last_depth_time, timeout),
@@ -145,6 +151,7 @@ class InspectionSystemMonitor(Node):
                     scan.ranges, scan.angle_min, scan.angle_increment, angle, half_width,
                     scan.range_min, scan.range_max)
 
+        map_stats = self._map_statistics()
         payload = {
             'coordinate_frame': 'odom',
             'pose': {'x': round(self.pose[0], 3), 'y': round(self.pose[1], 3),
@@ -152,7 +159,7 @@ class InspectionSystemMonitor(Node):
             'distance_travelled_m': round(self.distance_m, 2),
             'trajectory_pose_count': len(self.path.poses),
             'obstacle_sectors_m': obstacles,
-            'map': self._map_statistics(),
+            'map': map_stats,
             'sensor_health': health,
             'battery_percent_simulated': round(self.battery_percent, 1),
             'note': 'Battery percentage is simulated, not hardware feedback.'
@@ -176,7 +183,6 @@ class InspectionSystemMonitor(Node):
         item = KeyValue()
         item.key, item.value = 'battery_percent_simulated', str(round(self.battery_percent, 1))
         status.values.append(item)
-        map_stats = self._map_statistics()
         if map_stats is not None:
             item = KeyValue()
             item.key, item.value = 'explored_area_pct', str(map_stats['explored_area_pct'])

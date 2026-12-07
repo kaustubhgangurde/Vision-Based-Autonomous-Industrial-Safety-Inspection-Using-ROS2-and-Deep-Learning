@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # No apt/rosdep package installation or system package changes are performed.
-set -euo pipefail
-WS_DIR="$(cd "$(dirname "\${BASH_SOURCE[0]}")/.." && pwd)"
+# Avoid nounset while sourcing ROS: setup scripts may read intentionally unset variables.
+set -eo pipefail
+
+WS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$WS_DIR"
+
 if [[ ! -f /opt/ros/humble/setup.bash ]]; then
   echo "ROS 2 Humble is not installed at /opt/ros/humble." >&2
   exit 1
@@ -15,6 +18,7 @@ from pathlib import Path
 import ast
 import xml.etree.ElementTree as ET
 import yaml
+
 ET.parse(Path("src/industrial_inspection_robot/package.xml"))
 ET.parse(Path("src/industrial_inspection_robot/worlds/industrial_plant.sdf"))
 for path in Path("src/industrial_inspection_robot/config").glob("*.yaml"):
@@ -39,7 +43,7 @@ PY
 echo "[3/5] Check required ROS packages (read-only)"
 required=(ros_gz_sim ros_gz_bridge nav2_bringup nav2_msgs slam_toolbox robot_localization)
 missing=0
-for package in "\${required[@]}"; do
+for package in "${required[@]}"; do
   if ros2 pkg prefix "$package" >/dev/null 2>&1; then
     echo "FOUND   $package"
   else
@@ -47,6 +51,7 @@ for package in "\${required[@]}"; do
     missing=$((missing + 1))
   fi
 done
+
 if (( missing > 0 )); then
   echo "Missing dependencies detected. No installation was attempted." >&2
   exit 2

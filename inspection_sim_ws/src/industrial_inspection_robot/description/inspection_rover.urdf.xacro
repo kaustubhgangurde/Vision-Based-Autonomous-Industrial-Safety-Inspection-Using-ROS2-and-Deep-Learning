@@ -1,6 +1,5 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="inspection_rover">
-  <xacro:property name="pi" value="3.141592653589793"/>
   <material name="chassis_blue"><color rgba="0.10 0.27 0.42 1"/></material>
   <material name="wheel_black"><color rgba="0.04 0.04 0.04 1"/></material>
 
@@ -14,10 +13,10 @@
     <inertial><mass value="8.0"/><inertia ixx="0.10" ixy="0" ixz="0" iyy="0.16" iyz="0" izz="0.20"/></inertial>
   </link>
 
-  <xacro:macro name="drive_wheel" params="wheel_name side">
+  <xacro:macro name="drive_wheel" params="wheel_name y">
     <joint name="\${wheel_name}_joint" type="continuous">
       <parent link="base_link"/><child link="\${wheel_name}"/>
-      <origin xyz="0 \${side * 0.19} -0.03" rpy="1.57079632679 0 0"/><axis xyz="0 0 1"/>
+      <origin xyz="0 \${y} -0.03" rpy="1.57079632679 0 0"/><axis xyz="0 0 1"/>
     </joint>
     <link name="\${wheel_name}">
       <visual><geometry><cylinder radius="0.075" length="0.045"/></geometry><material name="wheel_black"/></visual>
@@ -25,8 +24,8 @@
       <inertial><mass value="0.35"/><inertia ixx="0.001" ixy="0" ixz="0" iyy="0.001" iyz="0" izz="0.001"/></inertial>
     </link>
   </xacro:macro>
-  <xacro:drive_wheel wheel_name="left_wheel" side="1"/>
-  <xacro:drive_wheel wheel_name="right_wheel" side="-1"/>
+  <xacro:drive_wheel wheel_name="left_wheel" y="\${0.19}"/>
+  <xacro:drive_wheel wheel_name="right_wheel" y="\${-0.19}"/>
 
   <joint name="caster_joint" type="fixed"><parent link="base_link"/><child link="caster_link"/><origin xyz="-0.15 0 -0.06"/></joint>
   <link name="caster_link">
@@ -50,14 +49,26 @@
   <link name="camera_optical_frame"/>
 
   <gazebo>
-    <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
+    <plugin filename="libignition-gazebo-diff-drive-system.so" name="ignition::gazebo::systems::DiffDrive">
       <left_joint>left_wheel_joint</left_joint><right_joint>right_wheel_joint</right_joint>
       <wheel_separation>0.38</wheel_separation><wheel_radius>0.075</wheel_radius>
-      <topic>/cmd_vel</topic><odom_topic>/odom</odom_topic>
+      <topic>/cmd_vel</topic><odom_topic>/wheel/odometry</odom_topic>
       <tf_topic>/model/inspection_rover/tf</tf_topic>
       <frame_id>odom</frame_id><child_frame_id>base_footprint</child_frame_id>
       <odom_publish_frequency>30</odom_publish_frequency>
     </plugin>
+    <plugin filename="libignition-gazebo-joint-state-publisher-system.so" name="ignition::gazebo::systems::JointStatePublisher">
+      <topic>/joint_states</topic>
+    </plugin>
+  </gazebo>
+
+  <gazebo reference="base_link">
+    <sensor name="inspection_imu" type="imu">
+      <topic>/imu/data</topic>
+      <always_on>true</always_on>
+      <update_rate>100</update_rate>
+      <visualize>false</visualize>
+    </sensor>
   </gazebo>
 
   <gazebo reference="laser_frame">

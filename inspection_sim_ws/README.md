@@ -14,7 +14,7 @@ A separate simulation workspace derived from the original project. The original 
 - Separate simulation, online mapping, saved-map localization and mission launches.
 - Nav2 owns motion planning; the mission executive sends NavigateToPose actions and never competes by publishing cmd_vel.
 - RGB-D candidate perception deprojects image pixels using camera intrinsics and depth, then transforms points into map. Missing depth or TF means no world coordinate is published.
-- Simulated battery, pose, obstacle-sector and sensor-freshness telemetry.
+- Simulated battery, pose, obstacle-sector and sensor-freshness telemetry; rolling `/inspection/path` trajectory; map explored-area statistics (known/free/occupied/unknown cells).
 - JSON/HTML inspection reports and pure geometry unit tests.
 
 ## Install
@@ -55,7 +55,7 @@ ros2 launch industrial_inspection_robot localization.launch.py map:=/home/$USER/
 - /camera/depth_image, /camera/camera_info
 - /map, /tf, /inspection/status
 - /inspection/detected_hazards, /inspection/hazard_image, /inspection/hazard_markers
-- /inspection/battery, /inspection/telemetry, /diagnostics
+- /inspection/battery, /inspection/telemetry, `/inspection/path`, /diagnostics
 
 ## Validation
 Run pure tests:
@@ -69,7 +69,7 @@ Runtime checks on the target machine:
 ros2 topic hz /clock
 ros2 topic hz /scan
 ros2 topic hz /odom
-ros2 topic hz /camera/depth_image
+ros2 topic hz /camera/image\nros2 topic hz /camera/depth_image\nros2 topic echo /inspection/telemetry --once\nros2 topic echo /inspection/path --once
 ros2 run tf2_tools view_frames
 ros2 lifecycle nodes
 ros2 action list

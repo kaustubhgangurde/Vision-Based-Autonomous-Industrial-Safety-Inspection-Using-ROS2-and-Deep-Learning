@@ -48,6 +48,10 @@
   <joint name="camera_optical_joint" type="fixed"><parent link="camera_link"/><child link="camera_optical_frame"/><origin rpy="-1.57079632679 0 -1.57079632679"/></joint>
   <link name="camera_optical_frame"/>
 
+  <!-- Gazebo IMU messages use this frame; keep it in the ROS TF tree. -->
+  <joint name="imu_mount_joint" type="fixed"><parent link="base_link"/><child link="imu_link"/><origin xyz="0 0 0" rpy="0 0 0"/></joint>
+  <link name="imu_link"/>
+
   <gazebo>
     <plugin filename="libignition-gazebo-diff-drive-system.so" name="ignition::gazebo::systems::DiffDrive">
       <left_joint>left_wheel_joint</left_joint><right_joint>right_wheel_joint</right_joint>
@@ -64,6 +68,7 @@
 
   <gazebo reference="base_link">
     <sensor name="inspection_imu" type="imu">
+      <gz_frame_id>imu_link</gz_frame_id>
       <topic>/imu/data</topic>
       <always_on>true</always_on>
       <update_rate>100</update_rate>
@@ -82,7 +87,8 @@
   </gazebo>
 
   <gazebo reference="camera_link">
-    <sensor name="inspection_rgbd" type="depth_camera">
+    <sensor name="inspection_rgbd" type="rgbd_camera">
+      <gz_frame_id>camera_optical_frame</gz_frame_id>
       <topic>/camera</topic><update_rate>15</update_rate><always_on>true</always_on><visualize>true</visualize>
       <camera>
         <horizontal_fov>1.047</horizontal_fov>

@@ -39,3 +39,11 @@ Visualization Manager:
       Enabled: true
       Topic:
         Value: /inspection/hazard_markers
+
+    - Class: rviz_default_plugins/Path
+      Name: Robot trajectory
+      Enabled: true
+      Topic:
+        Value: /inspection/path
+      Line Style: Lines
+      Line Width: 0.05

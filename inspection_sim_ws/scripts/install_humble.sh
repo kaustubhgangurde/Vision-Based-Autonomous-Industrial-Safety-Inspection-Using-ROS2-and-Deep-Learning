@@ -13,9 +13,11 @@ fi
 sudo apt update
 sudo apt install -y \
   ros-humble-ros-gz ros-humble-nav2-bringup ros-humble-slam-toolbox \
+  ros-humble-robot-localization \
   ros-humble-xacro ros-humble-robot-state-publisher ros-humble-rviz2 \
   ros-humble-cv-bridge ros-humble-image-transport ros-humble-tf2-ros \
   ros-humble-tf2-geometry-msgs ros-humble-message-filters \
   ros-humble-diagnostic-msgs ros-humble-nav2-msgs \
   python3-opencv python3-yaml python3-colcon-common-extensions python3-rosdep
+
 echo "Install complete. Source /opt/ros/humble/setup.bash, then run rosdep and colcon."

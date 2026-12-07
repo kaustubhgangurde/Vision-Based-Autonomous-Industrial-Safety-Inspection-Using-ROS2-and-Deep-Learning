@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Environment telemetry and explicitly simulated battery estimate."""
+import json
+import math
+
+import rclpy
+from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
+from nav_msgs.msg import Odometry
+from rclpy.node import Node
+from sensor_msgs.msg import BatteryState, Image, LaserScan
+from std_msgs.msg import String
+
+from .geometry import sector_minimum
+
+
+class InspectionSystemMonitor(Node):
+    def __init__(self):
+        super().__init__('inspection_system_monitor')
+        self.declare_parameter('simulated_battery_percent_per_meter', 0.35)
+        self.declare_parameter('simulated_idle_drain_percent_per_second', 0.015)
+        self.declare_parameter('sensor_timeout_sec', 2.0)
+        self.pose = (0.0, 0.0, 0.0)
+        self.scan = None
+        self.last_odom_time = None
+        self.last_scan_time = None
+        self.last_rgb_time = None
+        self.last_depth_time = None
+        self.last_xy = None
+        self.distance_m = 0.0
+        self.last_distance_m = 0.0
+        self.battery_percent = 100.0
+        self.last_tick = self.get_clock().now()
+
+        self.create_subscription(Odometry, '/odom', self._on_odom, 10)
+        self.create_subscription(LaserScan, '/scan', self._on_scan, 10)
+        self.create_subscription(Image, '/camera/image', self._on_rgb, 5)
+        self.create_subscription(Image, '/camera/depth_image', self._on_depth, 5)
+        self.telemetry_pub = self.create_publisher(String, '/inspection/telemetry', 10)
+        self.battery_pub = self.create_publisher(BatteryState, '/inspection/battery', 10)
+        self.diag_pub = self.create_publisher(DiagnosticArray, '/diagnostics', 10)
+        self.timer = self.create_timer(1.0, self._publish)
+
+    def _on_odom(self, msg):
+        p = msg.pose.pose.position
+        q = msg.pose.pose.orientation
+        yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y),
+                         1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+        self.pose = (p.x, p.y, yaw)
+        if self.last_xy is not None:
+            self.distance_m += math.hypot(p.x - self.last_xy[0], p.y - self.last_xy[1])
+        self.last_xy = (p.x, p.y)
+        self.last_odom_time = self.get_clock().now()
+
+    def _on_scan(self, msg):
+        self.scan = msg
+        self.last_scan_time = self.get_clock().now()
+
+    def _on_rgb(self, _msg):
+        self.last_rgb_time = self.get_clock().now()
+
+    def _on_depth(self, _msg):
+        self.last_depth_time = self.get_clock().now()
+
+    def _fresh(self, stamp, timeout):
+        if stamp is None:
+            return False
+        return (self.get_clock().now() - stamp).nanoseconds / 1e9 <= timeout
+
+    def _publish(self):
+        now = self.get_clock().now()
+        dt = max(0.0, (now - self.last_tick).nanoseconds / 1e9)
+        self.last_tick = now
+        delta_distance = max(0.0, self.distance_m - self.last_distance_m)
+        self.last_distance_m = self.distance_m
+        self.battery_percent = max(0.0, self.battery_percent
+            - delta_distance * float(self.get_parameter('simulated_battery_percent_per_meter').value)
+            - dt * float(self.get_parameter('simulated_idle_drain_percent_per_second').value))
+
+        battery = BatteryState()
+        battery.header.stamp = now.to_msg()
+        battery.percentage = self.battery_percent / 100.0
+        battery.present = True
+        battery.power_supply_status = BatteryState.POWER_SUPPLY_STATUS_DISCHARGING
+        battery.power_supply_technology = BatteryState.POWER_SUPPLY_TECHNOLOGY_LION
+        self.battery_pub.publish(battery)
+
+        timeout = float(self.get_parameter('sensor_timeout_sec').value)
+        health = {
+            'odom_fresh': self._fresh(self.last_odom_time, timeout),
+            'lidar_fresh': self._fresh(self.last_scan_time, timeout),
+            'rgb_fresh': self._fresh(self.last_rgb_time, timeout),
+            'depth_fresh': self._fresh(self.last_depth_time, timeout),
+        }
+        obstacles = {'front_m': None, 'left_m': None, 'right_m': None}
+        if self.scan is not None:
+            scan = self.scan
+            for key, angle, half_width in (
+                ('front_m', 0.0, math.radians(20)),
+                ('left_m', math.pi / 2.0, math.radians(35)),
+                ('right_m', -math.pi / 2.0, math.radians(35)),
+            ):
+                obstacles[key] = sector_minimum(
+                    scan.ranges, scan.angle_min, scan.angle_increment, angle, half_width,
+                    scan.range_min, scan.range_max)
+
+        payload = {
+            'coordinate_frame': 'odom',
+            'pose': {'x': round(self.pose[0], 3), 'y': round(self.pose[1], 3),
+                     'yaw_rad': round(self.pose[2], 3)},
+            'distance_travelled_m': round(self.distance_m, 2),
+            'obstacle_sectors_m': obstacles,
+            'sensor_health': health,
+            'battery_percent_simulated': round(self.battery_percent, 1),
+            'note': 'Battery percentage is simulated, not hardware feedback.'
+        }
+        msg = String()
+        msg.data = json.dumps(payload)
+        self.telemetry_pub.publish(msg)
+
+        status = DiagnosticStatus()
+        status.name = 'inspection_sim/sensors_and_battery'
+        status.hardware_id = 'gazebo_simulation'
+        status.level = DiagnosticStatus.OK if all(health.values()) and self.battery_percent > 15.0 else DiagnosticStatus.WARN
+        status.message = 'Simulation sensors nominal' if status.level == DiagnosticStatus.OK else 'Sensor stale or simulated battery low'
+        for key, value in health.items():
+            item = KeyValue()
+            item.key, item.value = key, str(value)
+            status.values.append(item)
+        item = KeyValue()
+        item.key, item.value = 'battery_percent_simulated', str(round(self.battery_percent, 1))
+        status.values.append(item)
+        array = DiagnosticArray()
+        array.header.stamp = now.to_msg()
+        array.status.append(status)
+        self.diag_pub.publish(array)
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = InspectionSystemMonitor()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
+
+
+if __name__ == '__main__':
+    main()

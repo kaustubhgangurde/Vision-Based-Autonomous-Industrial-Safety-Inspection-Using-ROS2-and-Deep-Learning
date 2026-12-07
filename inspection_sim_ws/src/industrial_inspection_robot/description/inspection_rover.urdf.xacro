@@ -1,0 +1,83 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="inspection_rover">
+  <xacro:property name="pi" value="3.141592653589793"/>
+  <material name="chassis_blue"><color rgba="0.10 0.27 0.42 1"/></material>
+  <material name="wheel_black"><color rgba="0.04 0.04 0.04 1"/></material>
+
+  <link name="base_footprint"/>
+  <joint name="base_footprint_joint" type="fixed">
+    <parent link="base_footprint"/><child link="base_link"/><origin xyz="0 0 0.105"/>
+  </joint>
+  <link name="base_link">
+    <visual><geometry><box size="0.44 0.34 0.16"/></geometry><material name="chassis_blue"/></visual>
+    <collision><geometry><box size="0.44 0.34 0.16"/></geometry></collision>
+    <inertial><mass value="8.0"/><inertia ixx="0.10" ixy="0" ixz="0" iyy="0.16" iyz="0" izz="0.20"/></inertial>
+  </link>
+
+  <xacro:macro name="drive_wheel" params="wheel_name side">
+    <joint name="\${wheel_name}_joint" type="continuous">
+      <parent link="base_link"/><child link="\${wheel_name}"/>
+      <origin xyz="0 \${side * 0.19} -0.03" rpy="1.57079632679 0 0"/><axis xyz="0 0 1"/>
+    </joint>
+    <link name="\${wheel_name}">
+      <visual><geometry><cylinder radius="0.075" length="0.045"/></geometry><material name="wheel_black"/></visual>
+      <collision><geometry><cylinder radius="0.075" length="0.045"/></geometry></collision>
+      <inertial><mass value="0.35"/><inertia ixx="0.001" ixy="0" ixz="0" iyy="0.001" iyz="0" izz="0.001"/></inertial>
+    </link>
+  </xacro:macro>
+  <xacro:drive_wheel wheel_name="left_wheel" side="1"/>
+  <xacro:drive_wheel wheel_name="right_wheel" side="-1"/>
+
+  <joint name="caster_joint" type="fixed"><parent link="base_link"/><child link="caster_link"/><origin xyz="-0.15 0 -0.06"/></joint>
+  <link name="caster_link">
+    <visual><geometry><sphere radius="0.045"/></geometry><material name="wheel_black"/></visual>
+    <collision><geometry><sphere radius="0.045"/></geometry></collision>
+    <inertial><mass value="0.1"/><inertia ixx="0.0001" ixy="0" ixz="0" iyy="0.0001" iyz="0" izz="0.0001"/></inertial>
+  </link>
+
+  <joint name="lidar_joint" type="fixed"><parent link="base_link"/><child link="laser_frame"/><origin xyz="0.10 0 0.14"/></joint>
+  <link name="laser_frame">
+    <visual><geometry><cylinder radius="0.045" length="0.035"/></geometry></visual>
+    <inertial><mass value="0.08"/><inertia ixx="0.00005" ixy="0" ixz="0" iyy="0.00005" iyz="0" izz="0.00005"/></inertial>
+  </link>
+
+  <joint name="camera_mount_joint" type="fixed"><parent link="base_link"/><child link="camera_link"/><origin xyz="0.19 0 0.13"/></joint>
+  <link name="camera_link">
+    <visual><geometry><box size="0.06 0.08 0.05"/></geometry></visual>
+    <inertial><mass value="0.05"/><inertia ixx="0.00001" ixy="0" ixz="0" iyy="0.00001" iyz="0" izz="0.00001"/></inertial>
+  </link>
+  <joint name="camera_optical_joint" type="fixed"><parent link="camera_link"/><child link="camera_optical_frame"/><origin rpy="-1.57079632679 0 -1.57079632679"/></joint>
+  <link name="camera_optical_frame"/>
+
+  <gazebo>
+    <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
+      <left_joint>left_wheel_joint</left_joint><right_joint>right_wheel_joint</right_joint>
+      <wheel_separation>0.38</wheel_separation><wheel_radius>0.075</wheel_radius>
+      <topic>/cmd_vel</topic><odom_topic>/odom</odom_topic>
+      <tf_topic>/model/inspection_rover/tf</tf_topic>
+      <frame_id>odom</frame_id><child_frame_id>base_footprint</child_frame_id>
+      <odom_publish_frequency>30</odom_publish_frequency>
+    </plugin>
+  </gazebo>
+
+  <gazebo reference="laser_frame">
+    <sensor name="inspection_lidar" type="gpu_lidar">
+      <topic>/scan</topic><update_rate>10</update_rate><always_on>true</always_on><visualize>true</visualize>
+      <ray>
+        <scan><horizontal><samples>720</samples><resolution>1</resolution><min_angle>-3.14159265</min_angle><max_angle>3.14159265</max_angle></horizontal></scan>
+        <range><min>0.12</min><max>15.0</max><resolution>0.01</resolution></range>
+      </ray>
+    </sensor>
+  </gazebo>
+
+  <gazebo reference="camera_link">
+    <sensor name="inspection_rgbd" type="depth_camera">
+      <topic>/camera</topic><update_rate>15</update_rate><always_on>true</always_on><visualize>true</visualize>
+      <camera>
+        <horizontal_fov>1.047</horizontal_fov>
+        <image><width>640</width><height>480</height><format>R8G8B8</format></image>
+        <clip><near>0.15</near><far>10.0</far></clip>
+      </camera>
+    </sensor>
+  </gazebo>
+</robot>

@@ -1,0 +1,41 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Global Options:
+    Fixed Frame: map
+    Background Color: 38; 42; 48
+    Frame Rate: 30
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Map grid
+      Enabled: true
+      Reference Frame: map
+      Plane: XY
+      Cell Size: 1
+    - Class: rviz_default_plugins/RobotModel
+      Name: Inspection rover
+      Enabled: true
+      Description Topic:
+        Value: /robot_description
+    - Class: rviz_default_plugins/Map
+      Name: Occupancy map
+      Enabled: true
+      Topic:
+        Value: /map
+    - Class: rviz_default_plugins/LaserScan
+      Name: LiDAR scan
+      Enabled: true
+      Topic:
+        Value: /scan
+      Size (m): 0.04
+    - Class: rviz_default_plugins/Image
+      Name: RGB-D camera image
+      Enabled: true
+      Topic:
+        Value: /camera/image
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Localized inspection candidates
+      Enabled: true
+      Topic:
+        Value: /inspection/hazard_markers
